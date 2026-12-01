@@ -19,6 +19,10 @@ const api: RendererApi = {
   onPanelOpening: (callback) => subscribe(IPC.panelOpening, callback),
   showPreparedPanel: (id) => ipcRenderer.invoke(IPC.panelPrepared, id),
   onDataChanged: (callback) => subscribe(IPC.dataChanged, callback),
+  panel: {
+    getMetrics: () => ipcRenderer.invoke(IPC.panelMetrics),
+    setBounds: (bounds) => ipcRenderer.send(IPC.panelSetBounds, bounds)
+  },
   ball: {
     getAppearance: () => ipcRenderer.invoke(IPC.ballAppearance),
     onAppearanceChanged: (callback) => subscribe(IPC.ballAppearanceChanged, callback),

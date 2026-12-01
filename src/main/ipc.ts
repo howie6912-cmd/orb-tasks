@@ -1,7 +1,7 @@
 import { ipcMain } from 'electron'
 import { isDateKey } from '../shared/date'
 import { IPC } from '../shared/ipc'
-import type { TaskPatch } from '../shared/types'
+import type { PanelBounds, TaskPatch } from '../shared/types'
 import type { TodoStore } from './store'
 import type { WindowManager } from './windows'
 
@@ -13,6 +13,21 @@ function sanitizePatch(value: unknown): TaskPatch {
   if (typeof raw.done === 'boolean') patch.done = raw.done
   if (typeof raw.date === 'string' && isDateKey(raw.date)) patch.date = raw.date
   return patch
+}
+
+function sanitizeBounds(value: unknown): PanelBounds | null {
+  if (!value || typeof value !== 'object') return null
+  const raw = value as Record<string, unknown>
+  const { x, y, width, height } = raw
+  if (![x, y, width, height].every((item) => typeof item === 'number' && Number.isFinite(item))) {
+    return null
+  }
+  return {
+    x: x as number,
+    y: y as number,
+    width: width as number,
+    height: height as number
+  }
 }
 
 export function registerIpc(store: TodoStore, windows: WindowManager): void {
@@ -71,6 +86,16 @@ export function registerIpc(store: TodoStore, windows: WindowManager): void {
   ipcMain.handle(IPC.panelPrepared, (event, id: unknown) => {
     if (typeof id !== 'number' || !Number.isSafeInteger(id)) return false
     return windows.showPreparedPanel(id, event.sender)
+  })
+
+  ipcMain.handle(IPC.panelMetrics, (event) =>
+    windows.isPanelSender(event.sender) ? windows.getPanelMetrics() : null
+  )
+
+  ipcMain.on(IPC.panelSetBounds, (event, bounds: unknown) => {
+    if (!windows.isPanelSender(event.sender)) return
+    const next = sanitizeBounds(bounds)
+    if (next) windows.setPanelBounds(next)
   })
 
   ipcMain.on(IPC.panelClose, () => {

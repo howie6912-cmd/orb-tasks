@@ -24,8 +24,10 @@ import {
   CloseIcon,
   GripIcon,
   MinusIcon,
-  PlusIcon
+  PlusIcon,
+  ResizeIcon
 } from './icons'
+import { PanelResizeOverlay } from './PanelResizeOverlay'
 import { animatePanelOpening } from './openingAnimation'
 import { findWeekTask, startTaskDrag } from './taskDrag'
 import { useImeInput } from './useImeInput'
@@ -67,6 +69,7 @@ export function PanelApp(): JSX.Element {
   const [tasks, setTasks] = useState<Task[]>([])
   const [composingDate, setComposingDate] = useState<string | null>(null)
   const [moveStatus, setMoveStatus] = useState({ text: '', error: false })
+  const [resizing, setResizing] = useState(false)
   const cancelDrag = useRef<(() => void) | null>(null)
   const requestId = useRef(0)
 
@@ -111,6 +114,11 @@ export function PanelApp(): JSX.Element {
     return () => window.clearInterval(timer)
   }, [])
 
+  useEffect(
+    () => window.api.onPanelOpening(() => setResizing(false)),
+    []
+  )
+
   const shiftPeriod = useCallback(
     (delta: number) => {
       setAnchor((prev) =>
@@ -125,7 +133,10 @@ export function PanelApp(): JSX.Element {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
-        if (!isEditableTarget(event.target)) window.api.closePanel()
+        if (!isEditableTarget(event.target)) {
+          if (resizing) setResizing(false)
+          else window.api.closePanel()
+        }
         return
       }
       if (isEditableTarget(event.target)) return
@@ -139,7 +150,7 @@ export function PanelApp(): JSX.Element {
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [shiftPeriod])
+  }, [shiftPeriod, resizing])
 
   const tasksByDate = useMemo(() => {
     const map = new Map<string, Task[]>()
@@ -278,6 +289,16 @@ export function PanelApp(): JSX.Element {
           </button>
           <button
             type="button"
+            className="icon-button panel__resize"
+            aria-pressed={resizing}
+            title={resizing ? '完成调整（Esc）' : '调整面板大小'}
+            aria-label={resizing ? '完成调整' : '调整面板大小'}
+            onClick={() => setResizing((value) => !value)}
+          >
+            <ResizeIcon />
+          </button>
+          <button
+            type="button"
             className="icon-button panel__close"
             title="收起日历（Esc）"
             aria-label="收起日历"
@@ -326,6 +347,7 @@ export function PanelApp(): JSX.Element {
       <div role="status" className={moveStatus.error ? 'panel__notice' : 'sr-only'}>
         {moveStatus.text}
       </div>
+      {resizing ? <PanelResizeOverlay /> : null}
     </div>
   )
 }

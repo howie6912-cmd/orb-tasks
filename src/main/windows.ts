@@ -2,7 +2,7 @@ import { app, BrowserWindow, screen } from 'electron'
 import type { Display, Rectangle, WebContents } from 'electron'
 import { join } from 'node:path'
 import { IPC } from '../shared/ipc'
-import type { AppSummary, BallAppearance, BallDragResult, DockEdge } from '../shared/types'
+import type { AppSummary, BallAppearance, BallDragResult, DockEdge, PanelBounds, PanelMetrics } from '../shared/types'
 import type { TodoStore } from './store'
 import { reportRuntimeEvent } from './runtimeLog'
 
@@ -310,6 +310,63 @@ export class WindowManager {
 
   isBallSender(sender: WebContents): boolean {
     return Boolean(this.ball && !this.ball.isDestroyed() && this.ball.webContents === sender)
+  }
+
+  isPanelSender(sender: WebContents): boolean {
+    return Boolean(this.panel && !this.panel.isDestroyed() && this.panel.webContents === sender)
+  }
+
+  private panelLayout(panel: BrowserWindow): {
+    minWidth: number
+    minHeight: number
+    workArea: Rectangle
+  } {
+    const workArea = screen.getDisplayMatching(panel.getBounds()).workArea
+    return {
+      minWidth: Math.min(PANEL_MIN_WIDTH, workArea.width - PANEL_EDGE_MARGIN * 2),
+      minHeight: Math.min(PANEL_MIN_HEIGHT, workArea.height - PANEL_EDGE_MARGIN * 2),
+      workArea
+    }
+  }
+
+  getPanelMetrics(): PanelMetrics | null {
+    const panel = this.panel
+    if (!panel || panel.isDestroyed()) return null
+    const { minWidth, minHeight, workArea } = this.panelLayout(panel)
+    return {
+      bounds: panel.getBounds(),
+      minWidth,
+      minHeight,
+      edgeMargin: PANEL_EDGE_MARGIN,
+      workArea: { ...workArea }
+    }
+  }
+
+  /** 面板内调整大小：clamp 到当前显示器工作区和最小尺寸，位置始终留在工作区内。 */
+  setPanelBounds(bounds: PanelBounds): void {
+    const panel = this.panel
+    if (!panel || panel.isDestroyed()) return
+    const { minWidth, minHeight, workArea } = this.panelLayout(panel)
+    const maxWidth = Math.max(minWidth, workArea.width - PANEL_EDGE_MARGIN * 2)
+    const maxHeight = Math.max(minHeight, workArea.height - PANEL_EDGE_MARGIN * 2)
+    const width = Math.round(clamp(bounds.width, minWidth, maxWidth))
+    const height = Math.round(clamp(bounds.height, minHeight, maxHeight))
+    const x = Math.round(
+      clamp(
+        bounds.x,
+        workArea.x + PANEL_EDGE_MARGIN,
+        workArea.x + workArea.width - width - PANEL_EDGE_MARGIN
+      )
+    )
+    const y = Math.round(
+      clamp(
+        bounds.y,
+        workArea.y + PANEL_EDGE_MARGIN,
+        workArea.y + workArea.height - height - PANEL_EDGE_MARGIN
+      )
+    )
+    panel.setMinimumSize(minWidth, minHeight)
+    panel.setBounds({ x, y, width, height })
   }
 
   private ballHitRegion(): Rectangle {

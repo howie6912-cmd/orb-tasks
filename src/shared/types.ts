@@ -47,6 +47,22 @@ export interface AppSummary {
   openToday: number
 }
 
+export interface PanelBounds {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export interface PanelMetrics {
+  bounds: PanelBounds
+  minWidth: number
+  minHeight: number
+  /** 面板窗口与显示器工作区之间保留的最小边距 */
+  edgeMargin: number
+  workArea: PanelBounds
+}
+
 export interface RendererApi {
   listTasks(start: string, end: string): Promise<Task[]>
   addTask(date: string, text: string): Promise<Task | null>
@@ -57,6 +73,10 @@ export interface RendererApi {
   onPanelOpening(callback: (opening: PanelOpening) => void): () => void
   showPreparedPanel(id: number): Promise<boolean>
   onDataChanged(callback: (summary: AppSummary) => void): () => void
+  panel: {
+    getMetrics(): Promise<PanelMetrics | null>
+    setBounds(bounds: PanelBounds): void
+  }
   ball: {
     getAppearance(): Promise<BallAppearance>
     onAppearanceChanged(callback: (appearance: BallAppearance) => void): () => void

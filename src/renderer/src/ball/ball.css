@@ -51,11 +51,14 @@ body {
 }
 
 .ball[data-edge='left'] .ball__art {
-  clip-path: polygon(52px 10px, 76px 10px, 76px 32px, 52px 37px);
+  /* 猫咪探出左边栏：底部贴住屏幕边缘，耳朵斜着探进来。 */
+  clip-path: path('M52 4 C58 2,66 6,70 13 C73 19,71 28,64 34 C59 38,54 38,52 36 Z');
+  filter: drop-shadow(1px 2px 3px rgba(23, 20, 16, 0.28));
 }
 
 .ball[data-edge='right'] .ball__art {
-  clip-path: polygon(0 10px, 24px 10px, 24px 37px, 0 32px);
+  clip-path: path('M24 4 C18 2,10 6,6 13 C3 19,5 28,12 34 C17 38,22 38,24 36 Z');
+  filter: drop-shadow(-1px 2px 3px rgba(23, 20, 16, 0.28));
 }
 
 .ball[data-edge='left'] .ball__avatar {

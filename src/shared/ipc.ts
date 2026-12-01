@@ -15,5 +15,7 @@ export const IPC = {
   ballHover: 'ball:hover',
   panelOpening: 'panel:opening',
   panelPrepared: 'panel:prepared',
-  panelClose: 'panel:close'
+  panelClose: 'panel:close',
+  panelMetrics: 'panel:metrics',
+  panelSetBounds: 'panel:set-bounds'
 } as const

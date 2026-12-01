@@ -107,3 +107,24 @@ export function CloseIcon({ size = 15 }: IconProps): JSX.Element {
     </svg>
   )
 }
+
+export function ResizeIcon({ size = 15 }: IconProps): JSX.Element {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 10V4h6" />
+      <path d="M20 14v6h-6" />
+      <path d="m4 4 7 7" />
+      <path d="m20 20-7-7" />
+    </svg>
+  )
+}
