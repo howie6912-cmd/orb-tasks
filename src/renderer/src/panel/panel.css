@@ -579,30 +579,39 @@ button:focus-visible {
   border-radius: 10px;
   background: var(--card-tint);
   color: var(--card-ink);
+  cursor: default;
+}
+
+.task--card[data-draggable='true'] {
   cursor: grab;
 }
 
-.task--card[data-tone='sage'] {
+.task--card[data-tone='sage'],
+.done-pack__chip[data-tone='sage'] {
   --card-tint: #dcf0e4;
   --card-ink: #245840;
 }
 
-.task--card[data-tone='blue'] {
+.task--card[data-tone='blue'],
+.done-pack__chip[data-tone='blue'] {
   --card-tint: #deeafa;
   --card-ink: #294e77;
 }
 
-.task--card[data-tone='violet'] {
+.task--card[data-tone='violet'],
+.done-pack__chip[data-tone='violet'] {
   --card-tint: #ebe1fa;
   --card-ink: #563a78;
 }
 
-.task--card[data-tone='pink'] {
+.task--card[data-tone='pink'],
+.done-pack__chip[data-tone='pink'] {
   --card-tint: #f8e2eb;
   --card-ink: #753752;
 }
 
-.task--card[data-tone='sand'] {
+.task--card[data-tone='sand'],
+.done-pack__chip[data-tone='sand'] {
   --card-tint: #f7ecd2;
   --card-ink: #694d23;
 }
@@ -704,6 +713,161 @@ button:focus-visible {
 
 .task--floating .task__grip {
   opacity: 0.9;
+}
+
+/* ---------- 拖拽排序落点 ---------- */
+
+.task.is-drop-before::before,
+.task.is-drop-after::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.task.is-drop-before::before {
+  top: -4px;
+}
+
+.task.is-drop-after::after {
+  bottom: -4px;
+}
+
+.day__tasks.is-drop-empty::before {
+  content: '';
+  flex: none;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  opacity: 0.55;
+}
+
+/* ---------- 已完成任务堆叠 ---------- */
+
+.done-pack {
+  flex: none;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.done-pack__toggle {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 3px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease;
+}
+
+.done-pack__toggle:hover {
+  background: rgba(23, 23, 20, 0.045);
+  color: var(--ink);
+}
+
+.done-pack__fan {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 19px;
+}
+
+.done-pack__chip {
+  --card-tint: #fbe7d8;
+  --card-ink: #744126;
+  position: absolute;
+  top: 2px;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 14px;
+  margin-left: -11px;
+  border: 1px solid color-mix(in srgb, var(--card-ink) 26%, var(--card-tint));
+  border-radius: 5px;
+  background: var(--card-tint);
+  color: var(--card-ink);
+  box-shadow: 0 1px 2px rgba(20, 20, 18, 0.1);
+  transition: transform 0.28s cubic-bezier(0.2, 1.2, 0.4, 1);
+}
+
+.done-pack__fan[data-count='1'] .done-pack__chip {
+  transform: translateY(1px) rotate(-3deg);
+}
+
+.done-pack__fan[data-count='2'] .done-pack__chip:nth-child(1) {
+  transform: translate(-5px, 2px) rotate(-10deg);
+}
+
+.done-pack__fan[data-count='2'] .done-pack__chip:nth-child(2) {
+  transform: translate(4px, 0) rotate(6deg);
+}
+
+.done-pack__fan[data-count='3'] .done-pack__chip:nth-child(1) {
+  transform: translate(-8px, 2px) rotate(-13deg);
+}
+
+.done-pack__fan[data-count='3'] .done-pack__chip:nth-child(2) {
+  transform: translate(0, 0) rotate(0deg);
+}
+
+.done-pack__fan[data-count='3'] .done-pack__chip:nth-child(3) {
+  transform: translate(8px, 2px) rotate(13deg);
+}
+
+.done-pack__count {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.done-pack__label {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.done-pack__chevron {
+  flex: none;
+  display: grid;
+  place-items: center;
+  opacity: 0.55;
+  transition: transform 0.2s ease;
+}
+
+.done-pack.is-open .done-pack__chevron {
+  transform: rotate(180deg);
+}
+
+.done-pack__list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 2px;
+}
+
+.calendar--week .done-pack__list {
+  gap: 6px;
+  padding-top: 4px;
 }
 
 .sr-only {

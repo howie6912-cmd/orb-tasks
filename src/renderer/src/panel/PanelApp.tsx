@@ -19,6 +19,7 @@ import type { Task } from '../../../shared/types'
 import { CalendarViewSwitch } from './CalendarViewSwitch'
 import {
   CheckIcon,
+  ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   CloseIcon,
@@ -46,6 +47,10 @@ const WEEKDAYS = [
 const DAY_NAMES = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
 const CARD_TONES = ['peach', 'sage', 'blue', 'violet', 'pink', 'sand']
+
+function toneFor(task: Task): string {
+  return CARD_TONES[(task.id.charCodeAt(0) || 0) % CARD_TONES.length]
+}
 
 interface TaskCardActions {
   startDrag: (event: ReactPointerEvent<HTMLDivElement>, task: Task) => void
@@ -160,7 +165,7 @@ export function PanelApp(): JSX.Element {
       else map.set(task.date, [task])
     }
     for (const list of map.values()) {
-      list.sort((a, b) => a.createdAt - b.createdAt)
+      list.sort((a, b) => a.order - b.order || a.createdAt - b.createdAt)
     }
     return map
   }, [tasks])
@@ -217,23 +222,31 @@ export function PanelApp(): JSX.Element {
     }
   }, [])
 
-  const moveTask = async (task: Task, date: string): Promise<boolean> => {
+  const moveTask = async (
+    task: Task,
+    date: string,
+    index?: number
+  ): Promise<boolean> => {
     try {
-      const updated = await window.api.updateTask(task.id, { date })
-      if (updated?.date === date) {
+      const updated = await window.api.arrangeTask(task.id, date, index)
+      if (updated) {
         // Commit the new card position before the floating card animates to it.
         flushSync(() => {
-          setTasks((prev) => prev.map((item) =>
-            item.id === updated.id ? { ...item, date, updatedAt: updated.updatedAt } : item
-          ))
+          setTasks((prev) => {
+            const affected = new Set([task.date, ...updated.map((item) => item.date)])
+            return [...prev.filter((item) => !affected.has(item.date)), ...updated]
+          })
         })
-        setMoveStatus({ text: `任务已移至 ${date}`, error: false })
+        setMoveStatus({
+          text: date === task.date ? '任务顺序已更新' : `任务已移至 ${date}`,
+          error: false
+        })
         return true
       }
     } catch (error) {
       console.error('[panel] 移动任务失败:', error)
     }
-    setMoveStatus({ text: '任务改期失败，请重试', error: true })
+    setMoveStatus({ text: '任务移动失败，请重试', error: true })
     return false
   }
 
@@ -393,6 +406,8 @@ function DayCell({
   ]
     .filter(Boolean)
     .join(' ')
+  const activeTasks = tasks.filter((task) => !task.done)
+  const doneTasks = tasks.filter((task) => task.done)
 
   return (
     <div
@@ -416,10 +431,11 @@ function DayCell({
       </div>
 
       <div className="day__tasks">
-        {tasks.map((task) => (
+        {activeTasks.map((task) => (
           <TaskRow
             key={task.id}
             task={task}
+            card={Boolean(cardActions)}
             onToggle={onToggle}
             onDelete={onDelete}
             onSaveText={onSaveText}
@@ -429,6 +445,15 @@ function DayCell({
         {composing && (
           <Composer date={dateKey} onAdd={onAdd} onClose={onCloseCompose} />
         )}
+        {doneTasks.length > 0 && (
+          <DonePack
+            tasks={doneTasks}
+            card={Boolean(cardActions)}
+            onToggle={onToggle}
+            onDelete={onDelete}
+            onSaveText={onSaveText}
+          />
+        )}
       </div>
     </div>
   )
@@ -436,6 +461,7 @@ function DayCell({
 
 interface TaskRowProps {
   task: Task
+  card?: boolean
   onToggle: (task: Task) => Promise<void>
   onDelete: (task: Task) => Promise<void>
   onSaveText: (task: Task, text: string) => Promise<void>
@@ -444,6 +470,7 @@ interface TaskRowProps {
 
 function TaskRow({
   task,
+  card = false,
   onToggle,
   onDelete,
   onSaveText,
@@ -454,9 +481,7 @@ function TaskRow({
   const editingRef = useRef(false)
   const ime = useImeInput()
   const editRef = useAutoGrowTextarea(draft)
-  const tone = cardActions
-    ? CARD_TONES[(task.id.charCodeAt(0) || 0) % CARD_TONES.length]
-    : undefined
+  const tone = card ? toneFor(task) : undefined
 
   useEffect(() => {
     if (!editing) setDraft(task.text)
@@ -505,9 +530,10 @@ function TaskRow({
 
   return (
     <div
-      className={`task${cardActions ? ' task--card' : ''}${task.done ? ' is-done' : ''}`}
-      data-task-id={cardActions ? task.id : undefined}
+      className={`task${card ? ' task--card' : ''}${task.done ? ' is-done' : ''}`}
+      data-task-id={task.id}
       data-tone={tone}
+      data-draggable={cardActions ? 'true' : undefined}
       onPointerDown={cardActions && !editing ? (event) => cardActions.startDrag(event, task) : undefined}
     >
       <button
@@ -577,6 +603,80 @@ function TaskRow({
         <MinusIcon />
       </button>
     </div>
+  )
+}
+
+interface DonePackProps {
+  tasks: Task[]
+  card: boolean
+  onToggle: (task: Task) => Promise<void>
+  onDelete: (task: Task) => Promise<void>
+  onSaveText: (task: Task, text: string) => Promise<void>
+}
+
+/** 已完成任务收成一摞卡片，点击展开为完整列表 */
+function DonePack({
+  tasks,
+  card,
+  onToggle,
+  onDelete,
+  onSaveText
+}: DonePackProps): JSX.Element {
+  const [open, setOpen] = useState(false)
+  const previousCount = useRef(tasks.length)
+
+  useEffect(() => {
+    if (tasks.length > previousCount.current) setOpen(false)
+    previousCount.current = tasks.length
+  }, [tasks.length])
+
+  const fan = tasks.slice(-3)
+
+  return (
+    <section className={`done-pack${open ? ' is-open' : ''}`}>
+      <button
+        type="button"
+        className="done-pack__toggle"
+        aria-expanded={open}
+        aria-label={`${tasks.length} 条已完成任务，${open ? '收起' : '展开'}`}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <span
+          className="done-pack__fan"
+          data-count={fan.length}
+          aria-hidden="true"
+        >
+          {fan.map((task) => (
+            <span
+              key={task.id}
+              className="done-pack__chip"
+              data-tone={toneFor(task)}
+            >
+              <CheckIcon size={8} />
+            </span>
+          ))}
+        </span>
+        <span className="done-pack__count">{tasks.length}</span>
+        <span className="done-pack__label">已完成</span>
+        <span className="done-pack__chevron" aria-hidden="true">
+          <ChevronDownIcon size={11} />
+        </span>
+      </button>
+      {open && (
+        <div className="done-pack__list">
+          {tasks.map((task) => (
+            <TaskRow
+              key={task.id}
+              task={task}
+              card={card}
+              onToggle={onToggle}
+              onDelete={onDelete}
+              onSaveText={onSaveText}
+            />
+          ))}
+        </div>
+      )}
+    </section>
   )
 }
 

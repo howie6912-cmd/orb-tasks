@@ -2,6 +2,7 @@ export const IPC = {
   tasksList: 'tasks:list',
   tasksAdd: 'tasks:add',
   tasksUpdate: 'tasks:update',
+  tasksArrange: 'tasks:arrange',
   tasksDelete: 'tasks:delete',
   summary: 'app:summary',
   dataChanged: 'app:data-changed',

@@ -13,6 +13,7 @@ const api: RendererApi = {
   listTasks: (start, end) => ipcRenderer.invoke(IPC.tasksList, start, end),
   addTask: (date, text) => ipcRenderer.invoke(IPC.tasksAdd, date, text),
   updateTask: (id, patch) => ipcRenderer.invoke(IPC.tasksUpdate, id, patch),
+  arrangeTask: (id, date, index) => ipcRenderer.invoke(IPC.tasksArrange, id, date, index),
   deleteTask: (id) => ipcRenderer.invoke(IPC.tasksDelete, id),
   getSummary: () => ipcRenderer.invoke(IPC.summary),
   closePanel: () => ipcRenderer.send(IPC.panelClose),

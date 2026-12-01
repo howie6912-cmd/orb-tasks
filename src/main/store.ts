@@ -4,7 +4,7 @@ import { dirname } from 'node:path'
 import { isDateKey, todayKey } from '../shared/date'
 import type { AppSettings, AppSummary, Task, TaskPatch } from '../shared/types'
 
-const DATA_VERSION = 2
+const DATA_VERSION = 3
 const MAX_TEXT_LENGTH = 500
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -39,9 +39,7 @@ export class TodoStore {
         return { version: DATA_VERSION, tasks: [], settings: { ...DEFAULT_SETTINGS } }
       }
       const raw = JSON.parse(readFileSync(this.filePath, 'utf-8')) as Partial<PersistedData>
-      const tasks = Array.isArray(raw.tasks)
-        ? raw.tasks.filter((task): task is Task => this.isTask(task))
-        : []
+      const tasks = this.normalizeTasks(raw.tasks)
       const settings = this.normalizeSettings(raw.settings)
       if (
         (raw.version ?? 1) < 2 &&
@@ -78,9 +76,46 @@ export class TodoStore {
       typeof task.done === 'boolean' &&
       typeof task.date === 'string' &&
       isDateKey(task.date) &&
+      (task.order === undefined || typeof task.order === 'number') &&
       typeof task.createdAt === 'number' &&
       typeof task.updatedAt === 'number'
     )
+  }
+
+  /**
+   * 旧数据没有 order 字段；按日期分组后统一补齐并压实序号。
+   * 已有 order 的数据也按它排序，缺失的退回 createdAt。
+   */
+  private normalizeTasks(value: unknown): Task[] {
+    if (!Array.isArray(value)) return []
+    const byDate = new Map<string, Task[]>()
+    for (const item of value) {
+      if (!this.isTask(item)) continue
+      const list = byDate.get(item.date)
+      if (list) list.push(item)
+      else byDate.set(item.date, [item])
+    }
+    const tasks: Task[] = []
+    for (const list of byDate.values()) {
+      list.sort(
+        (a, b) => this.orderOf(a) - this.orderOf(b) || a.createdAt - b.createdAt
+      )
+      list.forEach((task, index) => tasks.push({ ...task, order: index }))
+    }
+    return tasks
+  }
+
+  private orderOf(task: Task): number {
+    return Number.isFinite(task.order) ? task.order : Number.MAX_SAFE_INTEGER
+  }
+
+  private nextOrder(date: string, excludeId?: string): number {
+    let max = -1
+    for (const task of this.data.tasks) {
+      if (task.date !== date || task.id === excludeId) continue
+      if (task.order > max) max = task.order
+    }
+    return max + 1
   }
 
   private normalizeSettings(value: unknown): AppSettings {
@@ -150,7 +185,12 @@ export class TodoStore {
   listTasks(startKey: string, endKey: string): Task[] {
     return this.data.tasks
       .filter((task) => task.date >= startKey && task.date <= endKey)
-      .sort((a, b) => a.createdAt - b.createdAt)
+      .sort(
+        (a, b) =>
+          a.date.localeCompare(b.date) ||
+          this.orderOf(a) - this.orderOf(b) ||
+          a.createdAt - b.createdAt
+      )
       .map((task) => ({ ...task }))
   }
 
@@ -164,6 +204,7 @@ export class TodoStore {
       date,
       text: trimmed,
       done: false,
+      order: this.nextOrder(date),
       createdAt: now,
       updatedAt: now
     }
@@ -188,7 +229,10 @@ export class TodoStore {
       task.done = patch.done
     }
     if (typeof patch.date === 'string' && isDateKey(patch.date)) {
-      task.date = patch.date
+      if (patch.date !== previous.date) {
+        task.date = patch.date
+        task.order = this.nextOrder(task.date, task.id)
+      }
     }
     task.updatedAt = Date.now()
     this.data.tasks[index] = task
@@ -198,6 +242,90 @@ export class TodoStore {
     }
     this.emitChange()
     return { ...task }
+  }
+
+  /**
+   * 把任务放到目标日期的第 index 个“未完成任务”位置；index 省略时追加到末尾。
+   * 同一天的顺序调整和跨日期拖动共用这一条路径，返回受影响日期的全部任务。
+   */
+  arrangeTask(id: string, date: string, index?: number): Task[] | null {
+    if (!isDateKey(date)) return null
+    const moved = this.data.tasks.find((task) => task.id === id)
+    if (!moved) return null
+
+    const sourceDate = moved.date
+    const snapshot = new Map<string, Task>()
+    for (const task of this.data.tasks) {
+      if (task.date === date || task.date === sourceDate) {
+        snapshot.set(task.id, { ...task })
+      }
+    }
+
+    const destination = this.data.tasks
+      .filter((task) => task.id !== id && task.date === date)
+      .sort(
+        (a, b) =>
+          this.orderOf(a) - this.orderOf(b) || a.createdAt - b.createdAt
+      )
+    const active = destination.filter((task) => !task.done)
+    const requested =
+      typeof index === 'number' && Number.isFinite(index)
+        ? Math.trunc(index)
+        : active.length
+    const insertAt = Math.min(Math.max(requested, 0), active.length)
+
+    let position: number
+    if (active.length === 0) {
+      // 没有未完成任务时插到最前，和“待办在已完成之上”的视觉顺序一致。
+      position = 0
+    } else if (insertAt < active.length) {
+      position = destination.indexOf(active[insertAt])
+    } else {
+      position = destination.indexOf(active[active.length - 1]) + 1
+    }
+
+    destination.splice(position, 0, moved)
+    moved.date = date
+    moved.order = position
+    moved.updatedAt = Date.now()
+    destination.forEach((task, order) => {
+      task.order = order
+    })
+
+    if (sourceDate !== date) {
+      this.data.tasks
+        .filter((task) => task.id !== id && task.date === sourceDate)
+        .sort(
+          (a, b) =>
+            this.orderOf(a) - this.orderOf(b) || a.createdAt - b.createdAt
+        )
+        .forEach((task, order) => {
+          task.order = order
+        })
+    }
+
+    if (!this.persist()) {
+      for (const [taskId, before] of snapshot) {
+        const task = this.data.tasks.find((item) => item.id === taskId)
+        if (!task) continue
+        task.date = before.date
+        task.order = before.order
+        task.updatedAt = before.updatedAt
+      }
+      return null
+    }
+
+    this.emitChange()
+    const affected = new Set([date, sourceDate])
+    return this.data.tasks
+      .filter((task) => affected.has(task.date))
+      .sort(
+        (a, b) =>
+          a.date.localeCompare(b.date) ||
+          this.orderOf(a) - this.orderOf(b) ||
+          a.createdAt - b.createdAt
+      )
+      .map((task) => ({ ...task }))
   }
 
   deleteTask(id: string): void {

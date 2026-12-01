@@ -56,6 +56,24 @@ export function ChevronRightIcon({ size = 16 }: IconProps): JSX.Element {
   )
 }
 
+export function ChevronDownIcon({ size = 16 }: IconProps): JSX.Element {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  )
+}
+
 export function PlusIcon({ size = 14 }: IconProps): JSX.Element {
   return (
     <svg

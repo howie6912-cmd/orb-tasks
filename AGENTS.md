@@ -47,9 +47,13 @@
 ## 数据
 
 ```ts
-Task { id, date: 'YYYY-MM-DD', text, done, createdAt, updatedAt }
+Task { id, date: 'YYYY-MM-DD', text, done, order, createdAt, updatedAt }
 AppSettings { ballPosition, dockedEdge, panelSize }
 ```
+
+- `order` 是任务在当天内的排序位置（从 0 递增），旧数据加载时会按 `createdAt` 补齐；新增任务取当天最大值 +1。
+- 拖动改期和拖动排序统一走 `arrangeTask`（`src/main/store.ts` + IPC `tasks:arrange`），同一天和跨日期都只经过这一条持久化路径。
+- 已完成任务在渲染层收进当天底部的 `DonePack` 堆叠卡组，默认折叠；展开后仍用完整的任务文字展示，不使用省略号或行数截断。
 
 日期一律按本地日期字符串处理，不做 UTC 换算。
 

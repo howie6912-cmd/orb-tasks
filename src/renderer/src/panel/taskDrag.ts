@@ -1,5 +1,15 @@
 import type { Task } from '../../../shared/types'
 
+const DAY_SELECTOR = '.calendar--week .day[data-date]'
+const TASK_SELECTOR = ':scope > .task[data-task-id]'
+
+interface DropTarget {
+  day: HTMLElement
+  date: string
+  /** 插入到当天未完成任务列表中的位置 */
+  index: number
+}
+
 export function findWeekTask(id: string): HTMLElement | null {
   return document.querySelector(`.calendar--week [data-task-id="${CSS.escape(id)}"]`)
 }
@@ -8,7 +18,7 @@ export function startTaskDrag(
   pointer: PointerEvent,
   source: HTMLElement,
   task: Task,
-  moveTask: (task: Task, date: string) => Promise<boolean>
+  moveTask: (task: Task, date: string, index?: number) => Promise<boolean>
 ): () => void {
   const origin = source.getBoundingClientRect()
   const offsetX = pointer.clientX - origin.left
@@ -16,7 +26,10 @@ export function startTaskDrag(
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   let ghost: HTMLElement | null = null
   let placeholder = source
-  let dropDay: HTMLElement | null = null
+  let dropTarget: DropTarget | null = null
+  let dropBefore: HTMLElement | null = null
+  let dropAfter: HTMLElement | null = null
+  let dropEmptyList: HTMLElement | null = null
   let frame = 0
   let settling: Animation | null = null
   let cancelled = false
@@ -28,13 +41,70 @@ export function startTaskDrag(
   let tiltY = 0
   let prevTime = 0
 
-  function markDropDay(event: PointerEvent): void {
-    const day = document.elementFromPoint(event.clientX, event.clientY)
-      ?.closest<HTMLElement>('.calendar--week .day[data-date]') ?? null
-    if (day === dropDay) return
-    dropDay?.classList.remove('is-drop-target')
-    dropDay = day
-    if (day?.dataset.date !== task.date) day?.classList.add('is-drop-target')
+  function clearDropMarkers(): void {
+    dropBefore?.classList.remove('is-drop-before')
+    dropAfter?.classList.remove('is-drop-after')
+    dropEmptyList?.classList.remove('is-drop-empty')
+    dropBefore = null
+    dropAfter = null
+    dropEmptyList = null
+  }
+
+  function markDropTarget(event: PointerEvent): void {
+    const day =
+      document
+        .elementFromPoint(event.clientX, event.clientY)
+        ?.closest<HTMLElement>(DAY_SELECTOR) ?? null
+    if (!day) {
+      dropTarget?.day.classList.remove('is-drop-target')
+      dropTarget = null
+      clearDropMarkers()
+      return
+    }
+    if (dropTarget?.day !== day) {
+      dropTarget?.day.classList.remove('is-drop-target')
+      day.classList.add('is-drop-target')
+      dropTarget = { day, date: day.dataset.date ?? '', index: 0 }
+    }
+
+    const list = day.querySelector<HTMLElement>('.day__tasks')
+    const others = list
+      ? Array.from(list.querySelectorAll<HTMLElement>(TASK_SELECTOR)).filter(
+          (element) => element !== source
+        )
+      : []
+
+    let index = others.length
+    let before: HTMLElement | null = null
+    for (let i = 0; i < others.length; i += 1) {
+      const rect = others[i].getBoundingClientRect()
+      if (event.clientY < rect.top + rect.height / 2) {
+        index = i
+        before = others[i]
+        break
+      }
+    }
+    dropTarget.index = index
+
+    if (before !== dropBefore) {
+      dropBefore?.classList.remove('is-drop-before')
+      dropBefore = before
+      dropBefore?.classList.add('is-drop-before')
+    }
+
+    const after = !before && others.length > 0 ? others[others.length - 1] : null
+    if (after !== dropAfter) {
+      dropAfter?.classList.remove('is-drop-after')
+      dropAfter = after
+      dropAfter?.classList.add('is-drop-after')
+    }
+
+    const emptyList = !before && others.length === 0 ? list : null
+    if (emptyList !== dropEmptyList) {
+      dropEmptyList?.classList.remove('is-drop-empty')
+      dropEmptyList = emptyList
+      dropEmptyList?.classList.add('is-drop-empty')
+    }
   }
 
   function render(time: number): void {
@@ -61,7 +131,8 @@ export function startTaskDrag(
     window.removeEventListener('keydown', onKey, true)
     source.removeEventListener('lostpointercapture', onLostCapture)
     cancelAnimationFrame(frame)
-    dropDay?.classList.remove('is-drop-target')
+    dropTarget?.day.classList.remove('is-drop-target')
+    clearDropMarkers()
     if (source.hasPointerCapture(pointer.pointerId)) source.releasePointerCapture(pointer.pointerId)
   }
 
@@ -97,7 +168,7 @@ export function startTaskDrag(
     }
     clientX = event.clientX
     clientY = event.clientY
-    markDropDay(event)
+    markDropTarget(event)
   }
 
   async function onUp(event: PointerEvent): Promise<void> {
@@ -106,10 +177,10 @@ export function startTaskDrag(
       cleanup()
       return
     }
-    markDropDay(event)
-    const date = dropDay?.dataset.date
+    markDropTarget(event)
+    const target = dropTarget
     stopTracking()
-    const moved = date && date !== task.date ? await moveTask(task, date) : false
+    const moved = target ? await moveTask(task, target.date, target.index) : false
     if (cancelled) return
     const destination = moved ? findWeekTask(task.id) : source
     if (!destination || !destination.isConnected) {

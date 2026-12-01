@@ -5,6 +5,8 @@ export interface Task {
   date: string
   text: string
   done: boolean
+  /** 同一天内的排序位置，越小越靠前 */
+  order: number
   createdAt: number
   updatedAt: number
 }
@@ -67,6 +69,8 @@ export interface RendererApi {
   listTasks(start: string, end: string): Promise<Task[]>
   addTask(date: string, text: string): Promise<Task | null>
   updateTask(id: string, patch: TaskPatch): Promise<Task | null>
+  /** 把任务放到某天的指定位置（按未完成任务顺序），返回受影响日期的任务 */
+  arrangeTask(id: string, date: string, index?: number): Promise<Task[] | null>
   deleteTask(id: string): Promise<void>
   getSummary(): Promise<AppSummary>
   closePanel(): void

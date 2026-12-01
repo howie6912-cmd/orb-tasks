@@ -47,6 +47,25 @@ export function registerIpc(store: TodoStore, windows: WindowManager): void {
     return store.updateTask(id, sanitizePatch(patch))
   })
 
+  ipcMain.handle(
+    IPC.tasksArrange,
+    (_event, id: unknown, date: unknown, index: unknown) => {
+      if (typeof id !== 'string' || typeof date !== 'string') return null
+      if (!isDateKey(date)) return null
+      if (
+        index !== undefined &&
+        (typeof index !== 'number' || !Number.isFinite(index))
+      ) {
+        return null
+      }
+      return store.arrangeTask(
+        id,
+        date,
+        typeof index === 'number' ? index : undefined
+      )
+    }
+  )
+
   ipcMain.handle(IPC.tasksDelete, (_event, id: unknown) => {
     if (typeof id === 'string') store.deleteTask(id)
   })
