@@ -9,8 +9,8 @@ import { reportRuntimeEvent } from './runtimeLog'
 const BALL_SIZE = 76
 /** 贴边展开时窗口与屏幕边缘的距离 */
 const BALL_MARGIN = 0
-/** 贴边收起时，留给猫耳的窗口宽度 */
-const BALL_PEEK = 24
+/** 贴边收起时，留给小猫探出半边脸的窗口宽度 */
+const BALL_PEEK = 36
 const DOCK_THRESHOLD = 56
 const PANEL_GAP = 12
 const PANEL_EDGE_MARGIN = 8

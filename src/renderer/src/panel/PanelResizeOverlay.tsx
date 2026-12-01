@@ -229,7 +229,11 @@ function ResizeHandle({
   )
 }
 
-export function PanelResizeOverlay(): JSX.Element | null {
+interface PanelResizeOverlayProps {
+  onExit: () => void
+}
+
+export function PanelResizeOverlay({ onExit }: PanelResizeOverlayProps): JSX.Element | null {
   const [metrics, setMetrics] = useState<PanelMetrics | null>(null)
   const [bounds, setBounds] = useState<PanelBounds | null>(null)
   const [dragging, setDragging] = useState<HandleKey | null>(null)
@@ -477,7 +481,16 @@ export function PanelResizeOverlay(): JSX.Element | null {
   const heightValue = editing === 'height' ? draft : String(frameSize('height', bounds))
 
   return (
-    <div className="panel-resize" role="group" aria-label="调整面板大小">
+    <div
+      className="panel-resize"
+      role="group"
+      aria-label="调整面板大小"
+      onPointerDown={(event) => {
+        if (!(event.target instanceof Element)) return
+        if (event.target.closest('.panel-resize__handle, .panel-resize__chip')) return
+        onExit()
+      }}
+    >
       <div className="panel-resize__outline" aria-hidden="true" />
 
       {activeHandle === 'w' || activeHandle === 'e' ? (

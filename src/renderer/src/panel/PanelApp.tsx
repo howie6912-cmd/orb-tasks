@@ -360,7 +360,7 @@ export function PanelApp(): JSX.Element {
       <div role="status" className={moveStatus.error ? 'panel__notice' : 'sr-only'}>
         {moveStatus.text}
       </div>
-      {resizing ? <PanelResizeOverlay /> : null}
+      {resizing ? <PanelResizeOverlay onExit={() => setResizing(false)} /> : null}
     </div>
   )
 }

@@ -582,6 +582,71 @@ button:focus-visible {
   cursor: default;
 }
 
+.task--card:not(.task--floating) {
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 180ms ease,
+    margin 180ms ease,
+    filter 180ms ease,
+    background-color 180ms ease,
+    border-color 180ms ease;
+}
+
+@media (hover: hover) {
+  body:not(.is-task-dragging) .task--card:not(.task--floating):hover {
+    z-index: 2;
+    transform: scale(1.1);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--card-ink) 20%, transparent),
+      0 0 20px color-mix(in srgb, var(--card-ink) 22%, transparent);
+  }
+}
+
+body.is-task-dragging .task--card.is-drop-before,
+body.is-task-dragging .task--card.is-drop-after {
+  z-index: 1;
+  transform: scale(0.8);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--card-ink) 14%, transparent),
+    0 0 22px rgba(255, 255, 255, 0.52),
+    0 0 14px color-mix(in srgb, var(--card-ink) 16%, transparent);
+}
+
+body.is-task-dragging .task--card.is-drop-before {
+  margin-top: var(--drop-space, 14px);
+}
+
+body.is-task-dragging .task--card.is-drop-after {
+  margin-bottom: var(--drop-space, 14px);
+}
+
+.task--card.is-drop-settle {
+  animation: task-drop-settle 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes task-drop-settle {
+  0% {
+    transform: scale(0.8);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--card-ink) 14%, transparent),
+      0 0 24px rgba(255, 255, 255, 0.55);
+  }
+
+  45% {
+    transform: scale(0.94);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--card-ink) 8%, transparent),
+      0 0 30px rgba(255, 255, 255, 0.62);
+    filter: brightness(1.04) saturate(0.86);
+  }
+
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 rgba(255, 255, 255, 0);
+    filter: none;
+  }
+}
+
 .task--card[data-draggable='true'] {
   cursor: grab;
 }
@@ -687,6 +752,17 @@ button:focus-visible {
 .task__grip:focus-visible {
   opacity: 1;
   background: #ffffff80;
+}
+
+.task--card.is-drag-origin {
+  position: absolute;
+  width: 0;
+  height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  overflow: hidden;
 }
 
 .task--card.is-drag-source {
@@ -954,6 +1030,10 @@ button:focus-visible {
   * {
     transition: none !important;
   }
+
+  .task--card.is-drop-settle {
+    animation: none;
+  }
 }
 
 /* ---------- 面板尺寸调整层 ---------- */
@@ -967,7 +1047,7 @@ button:focus-visible {
   position: fixed;
   inset: 12px;
   z-index: 40;
-  pointer-events: none;
+  pointer-events: auto;
   -webkit-app-region: no-drag;
   font-family: inherit;
 }
