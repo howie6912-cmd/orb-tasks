@@ -8,7 +8,7 @@ permissions:
 
 jobs:
   build-mac:
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 30
     env:
       # 海外 runner 直连官方源，比国内镜像稳定。
