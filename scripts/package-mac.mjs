@@ -35,7 +35,7 @@ const hasNotarizeCredentials = Boolean(
 const hasSigningCredentials = Boolean(process.env.CSC_LINK || process.env.CSC_NAME)
 const hasDeveloperId = findDeveloperIdIdentity()
 
-const args = ['--mac', ...process.argv.slice(2)]
+const args = ['--mac', '--publish', 'never', ...process.argv.slice(2)]
 
 if (!hasNotarizeCredentials) {
   console.warn(
