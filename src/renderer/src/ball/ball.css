@@ -1,0 +1,92 @@
+:root {
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: transparent;
+  overflow: hidden;
+  font-family: -apple-system, 'Segoe UI', 'Microsoft YaHei', 'PingFang SC',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ball-root {
+  width: 100%;
+  height: 100%;
+}
+
+.ball {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.ball__art {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.ball__avatar {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  pointer-events: none;
+}
+
+.ball[data-edge='left'] .ball__art {
+  clip-path: polygon(52px 10px, 76px 10px, 76px 32px, 52px 37px);
+}
+
+.ball[data-edge='right'] .ball__art {
+  clip-path: polygon(0 10px, 24px 10px, 24px 37px, 0 32px);
+}
+
+.ball[data-edge='left'] .ball__avatar {
+  transform: translateX(5px);
+}
+
+.ball[data-edge='right'] .ball__avatar {
+  transform: translateX(-5px);
+}
+
+.ball:active,
+.ball.is-dragging {
+  cursor: grabbing;
+}
+
+.ball__badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: #b4452f;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  font-variant-numeric: tabular-nums;
+}

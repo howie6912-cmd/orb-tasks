@@ -1,0 +1,58 @@
+appId: com.local.desktop-calendar-todo
+productName: 桌面待办日历
+copyright: Copyright © 2026
+
+directories:
+  buildResources: build
+  output: release
+
+files:
+  - out/**/*
+  - resources/**/*
+  - from: node_modules/bot-avatars
+    to: third-party/bot-avatars
+    filter:
+      - LICENSE
+
+# macOS 菜单栏图标放在 asar 外，避免打包后 nativeImage 读不到真实文件。
+extraResources:
+  - from: resources/trayTemplate.png
+    to: tray/trayTemplate.png
+  - from: resources/trayTemplate@2x.png
+    to: tray/trayTemplate@2x.png
+
+asar: true
+npmRebuild: false
+electronLanguages:
+  - zh-CN
+  - en-US
+
+win:
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: desktop-calendar-todo-setup-${version}.${ext}
+
+mac:
+  icon: build/icon.png
+  category: public.app-category.productivity
+  target:
+    - target: dmg
+      arch:
+        - universal
+  artifactName: desktop-calendar-todo-${version}-${arch}.${ext}
+  hardenedRuntime: true
+  # 菜单栏常驻应用：不占 Dock，也没有 Cmd+Tab 入口，和 Windows 的托盘形态对齐。
+  extendInfo:
+    LSUIElement: true
+
+nsis:
+  oneClick: true
+  perMachine: false
+  runAfterFinish: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: 桌面待办日历
+  uninstallDisplayName: 桌面待办日历

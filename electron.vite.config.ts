@@ -1,0 +1,39 @@
+import { resolve } from 'node:path'
+import react from '@vitejs/plugin-react'
+import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
+
+export default defineConfig({
+  main: {
+    plugins: [externalizeDepsPlugin()],
+    build: {
+      rollupOptions: {
+        input: { index: resolve(__dirname, 'src/main/index.ts') }
+      }
+    }
+  },
+  preload: {
+    plugins: [externalizeDepsPlugin()],
+    build: {
+      rollupOptions: {
+        input: { index: resolve(__dirname, 'src/preload/index.ts') }
+      }
+    }
+  },
+  renderer: {
+    root: resolve(__dirname, 'src/renderer'),
+    plugins: [react()],
+    server: {
+      host: '127.0.0.1'
+    },
+    build: {
+      minify: true,
+      cssMinify: true,
+      rollupOptions: {
+        input: {
+          panel: resolve(__dirname, 'src/renderer/panel.html'),
+          ball: resolve(__dirname, 'src/renderer/ball.html')
+        }
+      }
+    }
+  }
+})

@@ -1,0 +1,21 @@
+node_modules/
+out/
+release/
+dist/
+*.log
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+
+# 本地生成的安装图标
+build/icon.png
+resources/tray.png
+resources/trayTemplate.png
+resources/trayTemplate@2x.png
+
+# 本机开发用的外部 Electron 运行时路径（不提交）
+.local/
+
+# TypeScript 增量构建信息
+*.tsbuildinfo

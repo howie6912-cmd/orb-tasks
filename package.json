@@ -1,0 +1,40 @@
+{
+  "name": "desktop-calendar-todo",
+  "version": "0.1.5",
+  "description": "桌面悬浮球日历待办",
+  "main": "./out/main/index.js",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "dev": "node scripts/electron-run.mjs dev",
+    "start": "node scripts/electron-run.mjs preview",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "build": "npm run typecheck && electron-vite build",
+    "build:only": "electron-vite build",
+    "icons": "node scripts/generate-icons.mjs",
+    "postinstall": "install-electron && node scripts/generate-icons.mjs",
+    "dist": "npm run icons && npm run build && node scripts/package-win.mjs",
+    "dist:dir": "npm run icons && npm run build && node scripts/package-win.mjs --dir",
+    "dist:mac": "npm run icons && npm run build && node scripts/package-mac.mjs",
+    "dist:mac:dir": "npm run icons && npm run build && node scripts/package-mac.mjs --dir",
+    "install:local": "node scripts/install-local.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "bot-avatars": "0.2.2",
+    "electron": "44.11.6",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "~5.9.3",
+    "vite": "^8.4.0"
+  },
+  "author": "Desktop Calendar Todo",
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,0 +1,70 @@
+/** 一条待办任务，按日期归档 */
+export interface Task {
+  id: string
+  /** 归属日期，格式 YYYY-MM-DD（本地日期，不做时区换算） */
+  date: string
+  text: string
+  done: boolean
+  createdAt: number
+  updatedAt: number
+}
+
+/** 更新任务时允许变动的字段 */
+export interface TaskPatch {
+  text?: string
+  done?: boolean
+  date?: string
+}
+
+export type DockEdge = 'left' | 'right'
+
+export type BallAppearance =
+  | { state: 'default' | 'working' }
+  | { state: 'sleeping'; edge: DockEdge }
+
+export interface BallDragResult {
+  docked: DockEdge | null
+}
+
+export interface PanelOpening {
+  id: number
+  x: number
+  y: number
+}
+
+export interface AppSettings {
+  /** 悬浮球上次完整显示时左上角坐标（DIP） */
+  ballPosition: { x: number; y: number } | null
+  /** 悬浮球贴边的方向；null 表示未贴边 */
+  dockedEdge: DockEdge | null
+  /** 日历面板上次的尺寸（含透明外边距） */
+  panelSize: { width: number; height: number } | null
+}
+
+export interface AppSummary {
+  today: string
+  /** 今日未完成任务数 */
+  openToday: number
+}
+
+export interface RendererApi {
+  listTasks(start: string, end: string): Promise<Task[]>
+  addTask(date: string, text: string): Promise<Task | null>
+  updateTask(id: string, patch: TaskPatch): Promise<Task | null>
+  deleteTask(id: string): Promise<void>
+  getSummary(): Promise<AppSummary>
+  closePanel(): void
+  onPanelOpening(callback: (opening: PanelOpening) => void): () => void
+  showPreparedPanel(id: number): Promise<boolean>
+  onDataChanged(callback: (summary: AppSummary) => void): () => void
+  ball: {
+    getAppearance(): Promise<BallAppearance>
+    onAppearanceChanged(callback: (appearance: BallAppearance) => void): () => void
+    pressStart(): void
+    pressEnd(released: boolean): void
+    dragStart(offsetX: number, offsetY: number): void
+    dragMove(): void
+    dragEnd(): Promise<BallDragResult>
+    hover(inside: boolean): void
+  }
+}
