@@ -1,6 +1,6 @@
 {
   "name": "desktop-calendar-todo",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "桌面悬浮球日历待办",
   "main": "./out/main/index.js",
   "private": true,

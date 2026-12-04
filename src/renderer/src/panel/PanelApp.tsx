@@ -15,6 +15,7 @@ import {
   toDateKey,
   todayKey
 } from '../../../shared/date'
+import { detectTaskCategory } from '../../../shared/taskCategory'
 import type { Task } from '../../../shared/types'
 import { CalendarViewSwitch } from './CalendarViewSwitch'
 import {
@@ -29,6 +30,7 @@ import {
   ResizeIcon
 } from './icons'
 import { PanelResizeOverlay } from './PanelResizeOverlay'
+import { TaskActionWheel } from './TaskActionWheel'
 import { animatePanelOpening } from './openingAnimation'
 import { findWeekTask, startTaskDrag } from './taskDrag'
 import { useImeInput } from './useImeInput'
@@ -46,15 +48,39 @@ const WEEKDAYS = [
 
 const DAY_NAMES = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
-const CARD_TONES = ['peach', 'sage', 'blue', 'violet', 'pink', 'sand']
+// 四个模块色固定留给分类任务；未分类只从粉 / 沙里取，避免撞色。
+const EXTRA_TONES = ['pink', 'sand']
+const noop = (): void => {}
 
 function toneFor(task: Task): string {
-  return CARD_TONES[(task.id.charCodeAt(0) || 0) % CARD_TONES.length]
+  const category = detectTaskCategory(task.text)
+  if (category) return category
+  let hash = 0
+  for (let index = 0; index < task.id.length; index += 1) {
+    hash = (hash * 31 + task.id.charCodeAt(index)) | 0
+  }
+  return EXTRA_TONES[Math.abs(hash) % EXTRA_TONES.length]
 }
 
 interface TaskCardActions {
   startDrag: (event: ReactPointerEvent<HTMLDivElement>, task: Task) => void
   moveByDay: (task: Task, delta: number) => Promise<void>
+}
+
+type ClipMode = 'copy' | 'cut'
+
+interface TaskClip {
+  mode: ClipMode
+  task: Task
+}
+
+interface TaskWheelActions {
+  openId: string | null
+  toggle: (task: Task) => void
+  close: () => void
+  copy: (task: Task) => void
+  cut: (task: Task) => void
+  cancel: () => void
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -75,8 +101,11 @@ export function PanelApp(): JSX.Element {
   const [composingDate, setComposingDate] = useState<string | null>(null)
   const [moveStatus, setMoveStatus] = useState({ text: '', error: false })
   const [resizing, setResizing] = useState(false)
+  const [clip, setClip] = useState<TaskClip | null>(null)
+  const [wheelTaskId, setWheelTaskId] = useState<string | null>(null)
   const cancelDrag = useRef<(() => void) | null>(null)
   const requestId = useRef(0)
+  const pasting = useRef(false)
 
   const isWeek = !isMonth
   const year = anchor.getFullYear()
@@ -120,9 +149,24 @@ export function PanelApp(): JSX.Element {
   }, [])
 
   useEffect(
-    () => window.api.onPanelOpening(() => setResizing(false)),
+    () =>
+      window.api.onPanelOpening(() => {
+        setResizing(false)
+        setClip(null)
+        setWheelTaskId(null)
+      }),
     []
   )
+
+  useEffect(() => {
+    setWheelTaskId(null)
+  }, [start, end, isMonth])
+
+  useEffect(() => {
+    if (!wheelTaskId) return
+    const task = tasks.find((item) => item.id === wheelTaskId)
+    if (!task || task.done) setWheelTaskId(null)
+  }, [tasks, wheelTaskId])
 
   const shiftPeriod = useCallback(
     (delta: number) => {
@@ -138,13 +182,16 @@ export function PanelApp(): JSX.Element {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
-        if (!isEditableTarget(event.target)) {
-          if (resizing) setResizing(false)
-          else window.api.closePanel()
-        }
+        if (isEditableTarget(event.target)) return
+        if (wheelTaskId) setWheelTaskId(null)
+        else if (clip) setClip(null)
+        else if (resizing) setResizing(false)
+        else window.api.closePanel()
         return
       }
       if (isEditableTarget(event.target)) return
+      // 环形菜单打开时方向键归菜单，不要同时翻周 / 翻月。
+      if (wheelTaskId) return
       if (event.key === 'ArrowLeft') {
         event.preventDefault()
         shiftPeriod(-1)
@@ -155,7 +202,7 @@ export function PanelApp(): JSX.Element {
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [shiftPeriod, resizing])
+  }, [shiftPeriod, resizing, clip, wheelTaskId])
 
   const tasksByDate = useMemo(() => {
     const map = new Map<string, Task[]>()
@@ -192,6 +239,9 @@ export function PanelApp(): JSX.Element {
         setTasks((prev) =>
           prev.map((item) => (item.id === updated.id ? updated : item))
         )
+        setClip((prev) =>
+          prev?.mode === 'cut' && prev.task.id === updated.id ? null : prev
+        )
       }
     } catch (error) {
       console.error('[panel] 更新任务失败:', error)
@@ -214,6 +264,10 @@ export function PanelApp(): JSX.Element {
   }, [])
 
   const deleteTask = useCallback(async (task: Task) => {
+    setWheelTaskId((prev) => (prev === task.id ? null : prev))
+    setClip((prev) =>
+      prev?.mode === 'cut' && prev.task.id === task.id ? null : prev
+    )
     setTasks((prev) => prev.filter((item) => item.id !== task.id))
     try {
       await window.api.deleteTask(task.id)
@@ -250,11 +304,86 @@ export function PanelApp(): JSX.Element {
     return false
   }
 
+  const closeWheel = useCallback(() => setWheelTaskId(null), [])
+
+  const toggleWheel = useCallback((task: Task) => {
+    setWheelTaskId((prev) => (prev === task.id ? null : task.id))
+  }, [])
+
+  const copyTask = useCallback((task: Task) => {
+    setWheelTaskId(null)
+    setClip({ mode: 'copy', task })
+    setMoveStatus({ text: '已复制，点击日期加号放置', error: false })
+  }, [])
+
+  const cutTask = useCallback((task: Task) => {
+    setWheelTaskId(null)
+    setClip({ mode: 'cut', task })
+    setMoveStatus({ text: '已剪切，点击日期加号放置', error: false })
+  }, [])
+
+  const cancelOperation = useCallback(() => {
+    if (clip) setMoveStatus({ text: '已取消操作', error: false })
+    setClip(null)
+  }, [clip])
+
+  const pasteClip = useCallback(
+    async (date: string) => {
+      if (!clip || pasting.current) return
+      pasting.current = true
+      setComposingDate(null)
+      try {
+        if (clip.mode === 'copy') {
+          const added = await window.api.addTask(date, clip.task.text)
+          if (!added) throw new Error('addTask returned null')
+          setTasks((prev) => [...prev, added])
+          setMoveStatus({ text: `已复制到 ${date}`, error: false })
+        } else if (date === clip.task.date) {
+          setClip(null)
+          setMoveStatus({ text: '已取消剪切', error: false })
+          return
+        } else {
+          const updated = await window.api.arrangeTask(clip.task.id, date)
+          if (!updated) throw new Error('arrangeTask returned null')
+          flushSync(() => {
+            setTasks((prev) => {
+              const affected = new Set([
+                clip.task.date,
+                ...updated.map((item) => item.date)
+              ])
+              return [...prev.filter((item) => !affected.has(item.date)), ...updated]
+            })
+          })
+          setMoveStatus({ text: `任务已移至 ${date}`, error: false })
+        }
+        setClip(null)
+      } catch (error) {
+        console.error('[panel] 放置任务失败:', error)
+        setMoveStatus({ text: '放置失败，请重试', error: true })
+      } finally {
+        pasting.current = false
+      }
+    },
+    [clip]
+  )
+
+  const wheelActions: TaskWheelActions = {
+    openId: wheelTaskId,
+    toggle: toggleWheel,
+    close: closeWheel,
+    copy: copyTask,
+    cut: cutTask,
+    cancel: cancelOperation
+  }
+
   const cardActions: TaskCardActions = {
     startDrag(event, task) {
       if (!event.isPrimary || event.button !== 0 || !(event.target instanceof Element)) return
       const grip = event.target.closest('.task__grip')
       if (!grip && (event.pointerType === 'touch' || event.target.closest('input, button'))) return
+      setClip((prev) =>
+        prev?.mode === 'cut' && prev.task.id === task.id ? null : prev
+      )
       cancelDrag.current?.()
       cancelDrag.current = startTaskDrag(event.nativeEvent, event.currentTarget, task, moveTask)
     },
@@ -271,6 +400,21 @@ export function PanelApp(): JSX.Element {
       <header className="panel__header">
         <div className="panel__heading">
           <h1 className="panel__title">{periodTitle}</h1>
+          {clip && (
+            <button
+              type="button"
+              className="clip-chip"
+              title={clip.task.text}
+              aria-label={`已${clip.mode === 'copy' ? '复制' : '剪切'}「${clip.task.text}」，点击取消`}
+              onClick={() => setClip(null)}
+            >
+              <span className="clip-chip__mode">
+                {clip.mode === 'copy' ? '复制' : '剪切'}
+              </span>
+              <span className="clip-chip__hint">点 + 放置</span>
+              <CloseIcon size={10} />
+            </button>
+          )}
         </div>
         <div className="panel__actions">
           <CalendarViewSwitch isMonth={isMonth} onChange={setIsMonth} />
@@ -353,7 +497,11 @@ export function PanelApp(): JSX.Element {
             onToggle={toggleTask}
             onDelete={deleteTask}
             onSaveText={saveTaskText}
+            pasteReady={Boolean(clip)}
+            onPaste={() => void pasteClip(cell.key)}
+            cutTaskId={clip?.mode === 'cut' ? clip.task.id : null}
             cardActions={isWeek ? cardActions : undefined}
+            wheelActions={isWeek ? wheelActions : undefined}
           />
         ))}
       </div>
@@ -378,7 +526,11 @@ interface DayCellProps {
   onToggle: (task: Task) => Promise<void>
   onDelete: (task: Task) => Promise<void>
   onSaveText: (task: Task, text: string) => Promise<void>
+  pasteReady: boolean
+  onPaste: () => void
+  cutTaskId: string | null
   cardActions?: TaskCardActions
+  wheelActions?: TaskWheelActions
 }
 
 function DayCell({
@@ -394,7 +546,11 @@ function DayCell({
   onToggle,
   onDelete,
   onSaveText,
-  cardActions
+  pasteReady,
+  onPaste,
+  cutTaskId,
+  cardActions,
+  wheelActions
 }: DayCellProps): JSX.Element {
   const label = `${date.getMonth() + 1} 月 ${date.getDate()} 日 ${
     DAY_NAMES[date.getDay()]
@@ -421,10 +577,12 @@ function DayCell({
         <span className="day__number">{date.getDate()}</span>
         <button
           type="button"
-          className={`press-button day__add${composing ? ' is-active' : ''}`}
-          title={composing ? '收起输入框' : '添加任务'}
-          aria-label={`在 ${label} 添加任务`}
-          onClick={onStartCompose}
+          className={`press-button day__add${composing && !pasteReady ? ' is-active' : ''}${
+            pasteReady ? ' is-paste-target' : ''
+          }`}
+          title={pasteReady ? '放置到此日' : composing ? '收起输入框' : '添加任务'}
+          aria-label={pasteReady ? `将任务放置到 ${label}` : `在 ${label} 添加任务`}
+          onClick={pasteReady ? onPaste : onStartCompose}
         >
           <PlusIcon />
         </button>
@@ -439,7 +597,9 @@ function DayCell({
             onToggle={onToggle}
             onDelete={onDelete}
             onSaveText={onSaveText}
+            cutPending={cutTaskId === task.id}
             cardActions={cardActions}
+            wheelActions={wheelActions}
           />
         ))}
         {composing && (
@@ -465,7 +625,9 @@ interface TaskRowProps {
   onToggle: (task: Task) => Promise<void>
   onDelete: (task: Task) => Promise<void>
   onSaveText: (task: Task, text: string) => Promise<void>
+  cutPending?: boolean
   cardActions?: TaskCardActions
+  wheelActions?: TaskWheelActions
 }
 
 function TaskRow({
@@ -474,18 +636,30 @@ function TaskRow({
   onToggle,
   onDelete,
   onSaveText,
-  cardActions
+  cutPending = false,
+  cardActions,
+  wheelActions
 }: TaskRowProps): JSX.Element {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(task.text)
   const editingRef = useRef(false)
   const ime = useImeInput()
-  const editRef = useAutoGrowTextarea(draft)
+  const editRef = useAutoGrowTextarea(draft, { anchor: 'card', active: editing })
   const tone = card ? toneFor(task) : undefined
+  const wheelOpen = wheelActions?.openId === task.id
 
   useEffect(() => {
     if (!editing) setDraft(task.text)
   }, [task.text, editing])
+
+  useLayoutEffect(() => {
+    if (!editing) return
+    const element = editRef.current
+    if (!element) return
+    element.focus({ preventScroll: true })
+    const end = element.value.length
+    element.setSelectionRange(end, end)
+  }, [editing, editRef])
 
   const beginEdit = (): void => {
     editingRef.current = true
@@ -530,7 +704,9 @@ function TaskRow({
 
   return (
     <div
-      className={`task${card ? ' task--card' : ''}${task.done ? ' is-done' : ''}`}
+      className={`task${card ? ' task--card' : ''}${task.done ? ' is-done' : ''}${
+        cutPending ? ' is-cut-pending' : ''
+      }${wheelOpen ? ' is-wheel-open' : ''}`}
       data-task-id={task.id}
       data-tone={tone}
       data-draggable={cardActions ? 'true' : undefined}
@@ -555,7 +731,6 @@ function TaskRow({
           className="task__edit"
           value={draft}
           rows={1}
-          autoFocus
           maxLength={500}
           onChange={(event) => setDraft(event.target.value)}
           onCompositionStart={ime.compositionHandlers.onCompositionStart}
@@ -593,15 +768,29 @@ function TaskRow({
         </button>
       )}
 
-      <button
-        type="button"
-        className="press-button task__delete"
-        title="删除任务"
-        aria-label={`删除「${task.text}」`}
-        onClick={() => void onDelete(task)}
-      >
-        <MinusIcon />
-      </button>
+      {cardActions ? (
+        <TaskActionWheel
+          task={task}
+          open={wheelOpen}
+          hidden={editing}
+          onToggle={() => wheelActions?.toggle(task)}
+          onClose={wheelActions?.close ?? noop}
+          onCopy={() => wheelActions?.copy(task)}
+          onCut={() => wheelActions?.cut(task)}
+          onRemove={() => void onDelete(task)}
+          onCancel={wheelActions?.cancel ?? noop}
+        />
+      ) : (
+        <button
+          type="button"
+          className="press-button task__delete"
+          title="删除任务"
+          aria-label={`删除「${task.text}」`}
+          onClick={() => void onDelete(task)}
+        >
+          <MinusIcon />
+        </button>
+      )}
     </div>
   )
 }
