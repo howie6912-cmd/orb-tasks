@@ -592,6 +592,11 @@ button:focus-visible {
     border-color 180ms ease;
 }
 
+/* 松手提交时先让布局落定，避免读到 margin 过渡中的中间位置 */
+body.is-drop-committing .task--card {
+  transition: none !important;
+}
+
 @media (hover: hover) {
   body:not(.is-task-dragging) .task--card:not(.task--floating):hover {
     z-index: 2;

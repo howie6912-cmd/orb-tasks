@@ -97,9 +97,14 @@ export class WindowManager {
     this.enableDevShortcut(ball)
     ball.once('ready-to-show', () => {
       this.applyInitialBallPosition()
+      // 渲染进程被恢复/重建时不会补发 pointerenter；按当前光标位置恢复 hover，
+      // 否则悬浮球落在鼠标下面却一直停在待机或休眠状态。
+      this.hovered = this.isCursorOverBall()
       this.ballReady = true
+      if (this.hovered && this.collapsed) this.expandBall(true)
       ball.showInactive()
       if (this.panelRequested) this.openPanel()
+      else this.sendBallAppearance()
     })
 
     ball.on('close', (event) => {

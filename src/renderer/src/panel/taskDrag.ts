@@ -17,6 +17,12 @@ interface DropTarget {
   card: HTMLElement | null
 }
 
+interface CardMetric {
+  element: HTMLElement
+  top: number
+  height: number
+}
+
 export function findWeekTask(id: string): HTMLElement | null {
   return document.querySelector(`.calendar--week [data-task-id="${CSS.escape(id)}"]`)
 }
@@ -58,6 +64,10 @@ export function startTaskDrag(
   let tiltX = 0
   let tiltY = 0
   let prevTime = 0
+  // 落点命中使用拖拽开始时缓存的卡片位置。落点让位靠 margin 过渡撑开，
+  // 如果每帧再读回 offsetTop，会把过渡中的中间值当成真实位置，导致落点来回跳。
+  const metrics = new WeakMap<HTMLElement, CardMetric[]>()
+  let targetFrame = 0
 
   function clearEmptyCue(): void {
     emptyCueList?.classList.remove('is-drop-empty')
@@ -78,6 +88,13 @@ export function startTaskDrag(
     targetCard = null
   }
 
+  function clearDropVisuals(): void {
+    dropTarget?.day.classList.remove('is-drop-target')
+    dropTarget = null
+    clearTargetCard()
+    clearEmptyCue()
+  }
+
   function applyTargetCard(card: HTMLElement | null, side: 'before' | 'after'): void {
     if (card === targetCard && side === targetSide) {
       wobbleTarget = card ? 0 : 1
@@ -94,18 +111,25 @@ export function startTaskDrag(
     wobbleTarget = card ? 0 : 1
   }
 
-  function cardTop(list: HTMLElement, card: HTMLElement): number {
-    return card.offsetTop - list.offsetTop
+  function listMetrics(list: HTMLElement): CardMetric[] {
+    const cached = metrics.get(list)
+    if (cached) return cached
+    const next = Array.from(list.querySelectorAll<HTMLElement>(TASK_SELECTOR))
+      .filter((element) => element !== source)
+      .map((element) => ({
+        element,
+        top: element.offsetTop - list.offsetTop,
+        height: element.offsetHeight
+      }))
+    metrics.set(list, next)
+    return next
   }
 
-  function markDropTarget(event: PointerEvent): void {
-    const point = document.elementFromPoint(event.clientX, event.clientY)
+  function markDropTarget(clientX: number, clientY: number): void {
+    const point = document.elementFromPoint(clientX, clientY)
     const day = point?.closest<HTMLElement>(DAY_SELECTOR) ?? null
     if (!day) {
-      dropTarget?.day.classList.remove('is-drop-target')
-      dropTarget = null
-      clearTargetCard()
-      clearEmptyCue()
+      clearDropVisuals()
       wobbleTarget = 1
       return
     }
@@ -116,11 +140,7 @@ export function startTaskDrag(
     }
 
     const list = day.querySelector<HTMLElement>('.day__tasks')
-    const cards = list
-      ? Array.from(list.querySelectorAll<HTMLElement>(TASK_SELECTOR)).filter(
-          (element) => element !== source
-        )
-      : []
+    const cards = list ? listMetrics(list) : []
     const insideList = Boolean(
       list && point && (point === list || list.contains(point))
     )
@@ -134,38 +154,35 @@ export function startTaskDrag(
 
     if (list && insideList && !overDone && !overComposer) {
       const listRect = list.getBoundingClientRect()
-      const pointerY = event.clientY - listRect.top + list.scrollTop
-      let hovered: HTMLElement | null = null
-      for (const element of cards) {
-        const top = cardTop(list, element)
-        if (pointerY >= top && pointerY <= top + element.offsetHeight) {
-          hovered = element
+      const pointerY = clientY - listRect.top + list.scrollTop
+      let hovered: CardMetric | null = null
+      for (const metric of cards) {
+        if (pointerY >= metric.top && pointerY <= metric.top + metric.height) {
+          hovered = metric
           break
         }
       }
 
       if (hovered) {
-        const top = cardTop(list, hovered)
-        const after = pointerY > top + hovered.offsetHeight / 2
+        const after = pointerY > hovered.top + hovered.height / 2
         index = cards.indexOf(hovered) + (after ? 1 : 0)
-        card = hovered
+        card = hovered.element
         side = after ? 'after' : 'before'
       } else {
         // 指针在卡片之间的空隙：按卡片中线找最近的插入位。
-        let before: HTMLElement | null = null
-        for (const element of cards) {
-          const top = cardTop(list, element)
-          if (pointerY < top + element.offsetHeight / 2) {
-            before = element
+        let before: CardMetric | null = null
+        for (const metric of cards) {
+          if (pointerY < metric.top + metric.height / 2) {
+            before = metric
             break
           }
         }
         if (before) {
           index = cards.indexOf(before)
-          card = before
+          card = before.element
           side = 'before'
         } else if (cards.length > 0) {
-          card = cards[cards.length - 1]
+          card = cards[cards.length - 1].element
           side = 'after'
         } else {
           emptyCue = true
@@ -177,6 +194,40 @@ export function startTaskDrag(
     dropTarget.card = card
     applyTargetCard(card, side)
     updateEmptyCue(emptyCue ? list : null)
+  }
+
+  /** pointermove 可能远高于刷新率，落点计算合并到每帧一次。 */
+  function scheduleDropTarget(): void {
+    if (targetFrame) return
+    targetFrame = requestAnimationFrame(() => {
+      targetFrame = 0
+      markDropTarget(clientX, clientY)
+    })
+  }
+
+  function captureTops(lists: Iterable<HTMLElement>): Map<HTMLElement, number> {
+    const tops = new Map<HTMLElement, number>()
+    for (const list of lists) {
+      for (const element of list.querySelectorAll<HTMLElement>(TASK_SELECTOR)) {
+        if (element === source) continue
+        tops.set(element, element.getBoundingClientRect().top)
+      }
+    }
+    return tops
+  }
+
+  /** 用位移补间把布局变化接住，避免源卡片抽走或落点让位时整列瞬间跳动。 */
+  function animateTops(tops: Map<HTMLElement, number>): void {
+    if (reducedMotion) return
+    for (const [element, top] of tops) {
+      if (!element.isConnected) continue
+      const delta = top - element.getBoundingClientRect().top
+      if (Math.abs(delta) < 0.5) continue
+      element.animate(
+        [{ translate: `0 ${delta}px` }, { translate: '0px 0px' }],
+        { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      )
+    }
   }
 
   function render(time: number): void {
@@ -199,17 +250,18 @@ export function startTaskDrag(
     frame = requestAnimationFrame(render)
   }
 
-  function stopTracking(): void {
+  function stopTracking(clearVisuals = true): void {
     window.removeEventListener('pointermove', onMove)
     window.removeEventListener('pointerup', onUp)
     window.removeEventListener('pointercancel', onCancel)
     window.removeEventListener('keydown', onKey, true)
     source.removeEventListener('lostpointercapture', onLostCapture)
     cancelAnimationFrame(frame)
-    dropTarget?.day.classList.remove('is-drop-target')
-    dropTarget = null
-    clearTargetCard()
-    clearEmptyCue()
+    if (targetFrame) {
+      cancelAnimationFrame(targetFrame)
+      targetFrame = 0
+    }
+    if (clearVisuals) clearDropVisuals()
     if (source.hasPointerCapture(pointer.pointerId)) source.releasePointerCapture(pointer.pointerId)
   }
 
@@ -243,13 +295,16 @@ export function startTaskDrag(
       document.body.append(ghost)
       document.body.classList.add('is-task-dragging')
       source.setPointerCapture(pointer.pointerId)
-      // 移出布局流，下面的卡片立即上移补位，不等松手。
+      // 移出布局流后，下面的卡片用补间跟上，避免从中间抽走时整列瞬移。
+      const sourceList = source.closest<HTMLElement>('.day__tasks')
+      const collapseTops = sourceList ? captureTops([sourceList]) : null
       source.classList.add(DRAG_ORIGIN)
+      if (collapseTops) animateTops(collapseTops)
       frame = requestAnimationFrame(render)
     }
     clientX = event.clientX
     clientY = event.clientY
-    markDropTarget(event)
+    scheduleDropTarget()
   }
 
   async function onUp(event: PointerEvent): Promise<void> {
@@ -258,30 +313,54 @@ export function startTaskDrag(
       cleanup()
       return
     }
-    markDropTarget(event)
+    if (targetFrame) {
+      cancelAnimationFrame(targetFrame)
+      targetFrame = 0
+    }
+    // 以松手位置重算一次，避免合并到上一帧的落点。
+    markDropTarget(event.clientX, event.clientY)
     const target = dropTarget
     const settleTarget = targetCard
-    stopTracking()
-    if (settleTarget?.isConnected) {
-      settleTarget.classList.add(TARGET_SETTLE)
-      window.setTimeout(() => settleTarget.classList.remove(TARGET_SETTLE), 420)
-    }
+    const originList = source.closest<HTMLElement>('.day__tasks')
+    stopTracking(false)
     const moved = target ? await moveTask(task, target.date, target.index) : false
     if (cancelled) return
-    source.classList.remove(DRAG_ORIGIN)
+
     const destination = moved ? findWeekTask(task.id) : source
     if (!destination || !destination.isConnected) {
       cleanup()
       return
     }
     if (moved) destination.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+
+    const affected = new Set<HTMLElement>()
+    if (originList) affected.add(originList)
+    const destinationList = destination.closest<HTMLElement>('.day__tasks')
+    if (destinationList) affected.add(destinationList)
+    const targetList = settleTarget?.closest<HTMLElement>('.day__tasks')
+    if (targetList) affected.add(targetList)
+    // 松手时源卡片仍隐藏、落点空隙仍撑开。先记录当前布局，再一次性提交，
+    // 避免“空隙先收、源卡片后归位”分成两段跳动。
+    const tops = captureTops(affected)
+
+    document.body.classList.add('is-drop-committing')
+    source.classList.remove(DRAG_ORIGIN)
+    clearDropVisuals()
+    placeholder = destination
+    placeholder.classList.add('is-drag-source')
+    // 读取最终位置，同时强制完成上面的布局提交。
+    const rect = destination.getBoundingClientRect()
+    animateTops(tops)
+    document.body.classList.remove('is-drop-committing')
+
+    if (settleTarget?.isConnected) {
+      settleTarget.classList.add(TARGET_SETTLE)
+      window.setTimeout(() => settleTarget.classList.remove(TARGET_SETTLE), 420)
+    }
     if (reducedMotion) {
       cleanup()
       return
     }
-    placeholder = destination
-    placeholder.classList.add('is-drag-source')
-    const rect = destination.getBoundingClientRect()
     settling = ghost.animate(
       [
         {

@@ -25,6 +25,13 @@ python scripts/wiki/wiki.py verify --root .
 - 不能直接在 `release/` 运行安装包或 `release/win-unpacked` 里的 exe；验证安装用 `npm run install:local`。
 - Electron 固定 `44.11.6`，不要升级到 45.x。
 
+## 脚本与打包
+
+- `scripts/electron-run.mjs` 负责开发 / 预览启动；本机存在 `.local/electron-dist-path.txt` 时，把 Electron 指到外部运行时。
+- `scripts/generate-icons.mjs` 生成 `build/icon.png`、`resources/tray.png` 和托盘模板图，不要手改产物。
+- `scripts/package-win.mjs` 产出 NSIS 安装包，默认使用 npmmirror 镜像；`scripts/package-mac.mjs` 只能在 macOS 上生成 dmg。
+- `.github/workflows/build-mac.yml` 在 `macos-15` 上构建 dmg，Windows 上不交叉打包。
+
 已知失败要写明失败的测试或命令、复现方式和退出条件，不能以“改动前就是红的”为由一直不处理；暂不处理时登记到 `dev/inbox/`。
 
 ## 协作

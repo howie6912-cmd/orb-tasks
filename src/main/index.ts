@@ -12,6 +12,17 @@ let tray: Tray | null = null
 let windowManager: WindowManager | null = null
 let store: TodoStore | null = null
 
+if (process.platform === 'win32') {
+  // 透明置顶小窗长时间闲置后会被 Chromium 判为遮挡，canvas 的 rAF 循环随之停住，
+  // 表现为鼠标放上去猫咪不再动。禁用原生遮挡判定，让悬浮球始终保持可见状态。
+  const disabledFeatures = app.commandLine.getSwitchValue('disable-features')
+  app.commandLine.appendSwitch(
+    'disable-features',
+    [disabledFeatures, 'CalculateNativeWinOcclusion'].filter(Boolean).join(',')
+  )
+  app.commandLine.appendSwitch('disable-backgrounding-occluded-windows')
+}
+
 const gotSingleInstanceLock = app.requestSingleInstanceLock()
 
 if (!gotSingleInstanceLock) {
