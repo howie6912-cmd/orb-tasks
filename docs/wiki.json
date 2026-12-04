@@ -1,6 +1,7 @@
 {
   "version": 1,
   "project_name": "桌面待办日历",
+  "adopted_at": "7be8fc0dc8f75302aac0616c8559474920529a50",
   "roots": [
     {
       "path": "docs",
