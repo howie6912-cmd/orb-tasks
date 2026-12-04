@@ -2,6 +2,8 @@
 
 一个常驻桌面的轻量待办工具。点击可拖拽、可贴边收起的绒布猫咪，展开日历并直接在日期格子里记录和勾选任务。单机运行，数据存本地，可打包成 Windows 一键安装包。
 
+文档入口：[当前知识](docs/INDEX.md) · [开发入口](dev/INDEX.md) · [Agent 约束](AGENTS.md)。
+
 ## 技术栈
 
 - Electron 44（桌面外壳、悬浮窗、托盘、开机自启）
@@ -78,7 +80,9 @@ npm run icons      # 重新生成 build/icon.png 与 resources/tray.png
 │  │  ├─ ball.html   # 悬浮球页面
 │  │  └─ panel.html  # 日历面板页面
 │  └─ shared/        # 跨进程类型与日期工具
-├─ scripts/          # 图标生成、开发启动、打包封装
+├─ scripts/          # 图标生成、开发启动、打包封装、ProjectWiki 工具
+├─ docs/             # 当前知识：需求、概述、开发规范
+├─ dev/              # 开发方向与待处理事项
 ├─ build/            # 安装包图标（生成）
 ├─ resources/        # 托盘图标（生成）
 ├─ out/              # 构建产物（生成）
@@ -98,8 +102,4 @@ npm run icons      # 重新生成 build/icon.png 与 resources/tray.png
 
 ## 后续可做
 
-- 任务提醒 / 桌面通知
-- 全局快捷键呼出
-- 数据导入导出与备份
-- 多显示器边界、任务拖拽排序
-- 安装包签名与自动更新
+见 [开发路线图](dev/roadmap.md)。当前优先级最高的是补自动化 UI 回归，拖拽、休眠唤醒和输入法保护目前都靠手工验收。

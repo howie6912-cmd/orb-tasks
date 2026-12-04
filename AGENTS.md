@@ -1,8 +1,10 @@
 # 项目约定（面向后续 AI / 开发者）
 
+当前知识入口：[docs/INDEX.md](docs/INDEX.md)。开发方向与待处理：[dev/INDEX.md](dev/INDEX.md)。
+
 ## 项目是什么
 
-桌面悬浮球 + 月历待办。Windows 优先，Electron 44 + React 19 + TypeScript，本地 JSON 存储，最终打包 NSIS 一键安装包。需求见 `需求文档.md`。
+桌面悬浮球 + 月历待办。Windows 优先，Electron 44 + React 19 + TypeScript，本地 JSON 存储，最终打包 NSIS 一键安装包。需求见 [docs/requirements.md](docs/requirements.md)。
 
 ## 命令
 
@@ -63,3 +65,24 @@ AppSettings { ballPosition, dockedEdge, panelSize }
 - 图标来自 `build/icon.png`（512×512）与 `resources/tray.png`，由 `scripts/generate-icons.mjs` 生成，不手工改。
 - 打包脚本 `scripts/package-win.mjs` 默认使用 npmmirror 镜像，可用环境变量覆盖。
 - **不要在 `release/` 目录直接双击安装包验证**：当前机器的工作区权限会让 NSIS 静默中止，进度条停在“正在安装”。验证安装用 `npm run install:local`，或先复制到桌面 / 下载目录。`release/win-unpacked` 的 exe 同理不能在本目录直接运行。
+
+## 文档与知识
+
+- 当前知识放 `docs/`，方向、计划、报告和待处理项放 `dev/`，整篇失效的放 `archive/`；历史不当作当前规范。
+- 文档开发流程以 `scripts/wiki/workflow.md` 为基线；写作格式见 `scripts/wiki/formats.md`，配置与规则名在 `scripts/wiki/reference.md` 搜索。
+- 开始任务时运行 `python scripts/wiki/wiki.py remind --root .`；提交钩子会再次提醒。不得用 `--no-verify` 跳过。
+- 按改动范围运行 `python scripts/wiki/wiki.py verify --root .`。命令和运行目录只登记在 `docs/wiki.json` 的 `verify`，任一命令非 0 即失败；计划的验证记录用该命令生成，不手写结果。
+- 新建文档前运行 `python scripts/wiki/wiki.py check-new <路径> --root .`；AI 工具默认写到 `docs/` 的计划和草稿要移到 `dev/`。
+- 只暂存本次工作相关的文件，不还原或清理其他人和其他 Agent 的未提交改动。
+- 本机 `python3` 是 WindowsApps 占位符（退出码 49），统一用 `python`；`scripts/wiki/hooks/` 会自动选择可用解释器。
+- 需求条目的编号、状态和验收写法以 `docs/requirements.md` 为准；新功能和行为变化在同一次改动中更新对应条目。
+
+按项目实际任务按需读取技能，不把它们作为每次任务或提交的必做步骤：
+
+| 任务 | 本地技能路径 |
+|---|---|
+| 补齐未完成的 ProjectWiki 接入 | `scripts/wiki/skills/adopt-projectwiki/SKILL.md` |
+| 对照实现审查指定文档 | `scripts/wiki/skills/review-docs/SKILL.md` |
+| 整理指定范围的文档 | `scripts/wiki/skills/organize-docs/SKILL.md` |
+| 沉淀开发经验、排障技巧或已确认结论 | `scripts/wiki/skills/capture-knowledge/SKILL.md` |
+| 用户要求同步文档并提交、收尾提交 | `scripts/wiki/skills/sync-docs-and-commit/SKILL.md` |

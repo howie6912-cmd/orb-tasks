@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "project_name": "桌面待办日历",
+  "roots": [
+    {
+      "path": "docs",
+      "role": "knowledge"
+    },
+    {
+      "path": "dev",
+      "role": "process"
+    },
+    {
+      "path": "archive",
+      "role": "archive"
+    }
+  ],
+  "modules": [],
+  "entrypoints": [
+    "README.md",
+    "AGENTS.md",
+    "docs/INDEX.md",
+    "dev/INDEX.md"
+  ],
+  "pages": [
+    {
+      "path": "AGENTS.md",
+      "role": "entry",
+      "max_chars": 8000
+    }
+  ],
+  "exclude": [
+    ".git/**",
+    "**/__pycache__/**",
+    "scripts/wiki/**"
+  ],
+  "verify": {
+    "commands": [
+      {
+        "name": "check",
+        "kind": "check",
+        "run": [
+          "python",
+          "scripts/wiki/wiki.py",
+          "check",
+          "--root",
+          "."
+        ],
+        "summary_lines": 1,
+        "summary_from": "start"
+      },
+      {
+        "name": "typecheck",
+        "kind": "check",
+        "run": [
+          "npm.cmd",
+          "run",
+          "typecheck"
+        ],
+        "summary_lines": 3,
+        "summary_from": "end"
+      },
+      {
+        "name": "build",
+        "kind": "build",
+        "run": [
+          "npm.cmd",
+          "run",
+          "build:only"
+        ],
+        "summary_lines": 3,
+        "summary_from": "end"
+      }
+    ]
+  },
+  "remind": {
+    "watch": [
+      {
+        "name": "main",
+        "code": [
+          "src/main/*",
+          "src/preload/*",
+          "src/shared/*"
+        ],
+        "docs": [
+          "docs/overview.md",
+          "AGENTS.md"
+        ]
+      },
+      {
+        "name": "renderer",
+        "code": [
+          "src/renderer/*"
+        ],
+        "docs": [
+          "docs/overview.md",
+          "AGENTS.md"
+        ]
+      },
+      {
+        "name": "tooling",
+        "code": [
+          "scripts/*",
+          "package.json",
+          "electron-builder.yml",
+          ".github/*"
+        ],
+        "docs": [
+          "docs/standards/development.md"
+        ]
+      }
+    ],
+    "threshold": {
+      "commits": 10,
+      "lines": 300
+    },
+    "block_at": {
+      "commits": 30
+    },
+    "ask_user": [
+      "docs/requirements.md",
+      "docs/overview.md"
+    ]
+  }
+}
